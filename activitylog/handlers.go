@@ -1,8 +1,12 @@
 package activitylog
 
 import (
+	"context"
 	"fmt"
+	"log/slog"
+	"maps"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -52,8 +56,9 @@ func (l *Logger) Index(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	names := l.causerNames(r, paged.Items())
 	for _, a := range paged.Items() {
-		p.Rows = append(p.Rows, newRow(a))
+		p.Rows = append(p.Rows, newRow(a, names))
 	}
 	p.Total, p.Number, p.Last = paged.Total(), paged.CurrentPage(), paged.LastPage()
 	if p.Number > 1 {
@@ -66,18 +71,60 @@ func (l *Logger) Index(r *web.Request) *web.Response {
 	return web.View("activitylog::index", p)
 }
 
-func newRow(a Activity) row {
+// causerNames asks Config.Causers for the names of the users on the page.
+func (l *Logger) causerNames(ctx context.Context, items []Activity) map[string]string {
+	if l.cfg.Causers == nil {
+		return nil
+	}
+	seen := map[string]bool{}
+	var ids []string
+	for _, a := range items {
+		if id := deref(a.CauserID); id != "" && !seen[id] {
+			seen[id] = true
+			ids = append(ids, id)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	names, err := l.cfg.Causers(ctx, ids)
+	if err != nil {
+		slog.WarnContext(ctx, "activitylog: could not load user names", "error", err)
+	}
+
+	return names
+}
+
+func newRow(a Activity, names map[string]string) row {
 	r := row{Activity: a, Event: deref(a.Event), Causer: deref(a.CauserID)}
+	if name := names[r.Causer]; name != "" {
+		r.Causer = name + " (#" + r.Causer + ")"
+	} else if r.Causer != "" {
+		r.Causer = "#" + r.Causer
+	}
 	if a.SubjectType != nil {
 		r.Subject = *a.SubjectType + " #" + deref(a.SubjectID)
 	}
 	if a.Properties != nil {
-		for k, v := range a.Properties.V {
-			r.Details += fmt.Sprintf("%s = %v\n", k, v)
+		for _, k := range slices.Sorted(maps.Keys(a.Properties.V)) {
+			r.Details += detail(k, a.Properties.V[k]) + "\n"
 		}
 	}
 
 	return r
+}
+
+// detail shows an update's change as "name: Pen → Pencil", and anything else as "key = value".
+func detail(key string, v any) string {
+	if m, ok := v.(map[string]any); ok && len(m) == 2 {
+		old, hasOld := m["old"]
+		new, hasNew := m["new"]
+		if hasOld && hasNew {
+			return fmt.Sprintf("%s: %v → %v", key, old, new)
+		}
+	}
+
+	return fmt.Sprintf("%s = %v", key, v)
 }
 
 func (p page) url(n int) string {

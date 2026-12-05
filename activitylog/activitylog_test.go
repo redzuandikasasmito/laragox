@@ -74,7 +74,7 @@ type Product struct {
 func TestObserveRecordsModelChangesWithoutHiddenColumns(t *testing.T) {
 	client := laraveltest.New(t, laravel.Options{
 		Drivers:   []db.Driver{sqlite.Driver},
-		Packages:  []laravel.Package{activitylog.New()},
+		Packages:  []laravel.Package{activitylog.New(allow)},
 		Listeners: activitylog.Observe[Product]("secret"),
 		Migrations: []db.Migration{{Name: "2026_12_02_000000_create_products_table", Run: func(ctx context.Context) error {
 			return schema.Create(ctx, "products", func(table *schema.Blueprint) {
@@ -111,7 +111,21 @@ func TestObserveRecordsModelChangesWithoutHiddenColumns(t *testing.T) {
 			t.Errorf("row %d recorded the hidden column", i)
 		}
 	}
+	client.Get("/activity-log").AssertOK().AssertSee("name: Pen → Pencil")
 	if _, ok := rows[1].Properties.V["name"]; !ok {
 		t.Errorf("update did not record the name change: %v", rows[1].Properties.V)
 	}
+}
+
+func TestShowsUserNamesWhenResolverIsSet(t *testing.T) {
+	client := newApp(t, allow, func(cfg *activitylog.Config) {
+		cfg.Causers = func(_ context.Context, ids []string) (map[string]string, error) {
+			return map[string]string{"5": "Dewi"}, nil
+		}
+	})
+	if err := activitylog.Log(client.Context(), "Reset password").By(5).Save(); err != nil {
+		t.Fatal(err)
+	}
+
+	client.Get("/activity-log").AssertOK().AssertSee("Dewi (#5)")
 }

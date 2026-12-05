@@ -51,6 +51,9 @@ type Config struct {
 	Path string
 	// PerPage is the number of records on a page. ACTIVITY_LOG_PER_PAGE sets it.
 	PerPage int
+	// Causers turns user IDs into display names for the page, for example by
+	// querying the users table. Optional; without it the page shows "#ID".
+	Causers func(ctx context.Context, ids []string) (map[string]string, error)
 	// Authorize decides who may open the page. Defaults to APP_ENV=local only.
 	Authorize func(r *web.Request) bool
 }

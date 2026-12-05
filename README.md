@@ -50,6 +50,34 @@ Listeners: append(listeners.All, activitylog.Observe[models.Product]("cost_price
 
 Every create, update (old and new value per column) and delete of `Product` is recorded in the same transaction as the change. `password` and `remember_token`, plus any column you name, are never stored. Raw SQL and bulk writes skip model events, so they are not recorded.
 
+Updates are stored per changed column and shown as `name: Pen → Pencil`.
+
+### Show user names
+
+```go
+activitylog.New(func(cfg *activitylog.Config) {
+	cfg.Causers = func(ctx context.Context, ids []string) (map[string]string, error) {
+		users, err := model.Query[models.User]().WhereIn("id", ids).Get(ctx)
+		names := map[string]string{}
+		for _, u := range users {
+			names[strconv.FormatInt(u.ID, 10)] = u.Name
+		}
+		return names, err
+	}
+})
+```
+
+### Log sign-ins
+
+Laravel for Go v0.2.0 dispatches no sign-in or sign-out events, so record them where you call `auth.Attempt` and `auth.Logout`:
+
+```go
+activitylog.Log(r, "Signed in").Event("login").Save()
+activitylog.Log(r, "Signed out").Event("logout").Save()
+```
+
+Call it after `auth.Attempt` succeeds, so the user is already the causer. Call it before `auth.Logout`, while the user is still signed in.
+
 ## Settings
 
 | Variable | Default |

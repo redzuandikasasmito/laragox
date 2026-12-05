@@ -41,7 +41,7 @@
       {{range .Rows}}
       <tr>
         <td class="nowrap muted">{{.CreatedAt.Format "2006-01-02 15:04:05"}}</td>
-        <td>{{if .Causer}}#{{.Causer}}{{else}}<span class="muted">system</span>{{end}}</td>
+        <td>{{if .Causer}}{{.Causer}}{{else}}<span class="muted">system</span>{{end}}</td>
         <td>{{if .Event}}<span class="tag">{{.Event}}</span>{{end}}</td>
         <td>
           {{if .Details}}<details><summary>{{.Description}}</summary><pre>{{.Details}}</pre></details>
