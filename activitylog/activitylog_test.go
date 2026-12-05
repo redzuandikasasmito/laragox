@@ -129,3 +129,18 @@ func TestShowsUserNamesWhenResolverIsSet(t *testing.T) {
 
 	client.Get("/activity-log").AssertOK().AssertSee("Dewi (#5)")
 }
+
+func TestFiltersByARangeAndShowsTheIP(t *testing.T) {
+	client := newApp(t, allow)
+	client.Get("/invoice").AssertOK()
+
+	now := time.Now()
+	layout := "2006-01-02T15:04"
+	around := "from=" + now.Add(-time.Hour).Format(layout) + "&to=" + now.Add(time.Hour).Format(layout)
+	later := "from=" + now.Add(time.Hour).Format(layout)
+	earlier := "to=" + now.Add(-time.Hour).Format(layout)
+
+	client.Get("/activity-log?" + around).AssertOK().AssertSee("Created invoice").AssertSee("IP address")
+	client.Get("/activity-log?" + later).AssertOK().AssertDontSee("Created invoice")
+	client.Get("/activity-log?" + earlier).AssertOK().AssertDontSee("Created invoice")
+}

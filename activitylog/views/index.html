@@ -13,7 +13,8 @@
   nav form{margin:0 0 0 auto;display:block}
   nav form button{background:none;border:0;color:#9ca3af;padding:14px;cursor:pointer;font:inherit}
   main{max-width:1200px;margin:20px auto;padding:0 16px}
-  form{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+  form{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:16px}
+  label{display:flex;gap:6px;align-items:center;color:#6b7280}
   input,button{padding:7px 10px;border:1px solid #cdd3da;border-radius:6px;font:inherit;background:#fff}
   button{background:#1c2024;color:#fff;border-color:#1c2024;cursor:pointer}
   table{width:100%;border-collapse:collapse;background:#fff;border-radius:8px;overflow:hidden}
@@ -41,6 +42,8 @@
     <input name="event" value="{{.Event}}" placeholder="Event (created…)">
     <input name="subject" value="{{.Subject}}" placeholder="Subject type">
     <input name="log" value="{{.LogName}}" placeholder="Log name">
+    <label>From <input type="datetime-local" name="from" value="{{.From}}"></label>
+    <label>To <input type="datetime-local" name="to" value="{{.To}}"></label>
     <button>Filter</button>
   </form>
 
@@ -48,11 +51,12 @@
     <div class="empty">No activity recorded.</div>
   {{else}}
     <table>
-      <tr><th>When</th><th>User</th><th>Event</th><th>Description</th><th>Subject</th></tr>
+      <tr><th>When</th><th>User</th><th>IP address</th><th>Event</th><th>Description</th><th>Subject</th></tr>
       {{range .Rows}}
       <tr>
-        <td class="nowrap muted">{{.CreatedAt.Format "2006-01-02 15:04:05"}}</td>
+        <td class="nowrap muted">{{.CreatedAt.Local.Format "2006-01-02 15:04:05"}}</td>
         <td>{{if .Causer}}{{.Causer}}{{else}}<span class="muted">system</span>{{end}}</td>
+        <td class="nowrap muted">{{if .Address}}{{.Address}}{{else}}-{{end}}</td>
         <td>{{if .Event}}<span class="tag">{{.Event}}</span>{{end}}</td>
         <td>
           {{if .Details}}<details><summary>{{.Description}}</summary><pre>{{.Details}}</pre></details>

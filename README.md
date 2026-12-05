@@ -91,12 +91,26 @@ A read-only page for the application's daily log files (the `daily` log channel,
 **Features**
 
 - File picker for every `*.log` file, newest first.
+- A table with the time, **IP address**, level, and message of every record.
 - Filter by level (`error`, `warning`, `info`, `debug`).
-- Search in the message and in every structured field.
+- Filter by a **date and time range** (year, month, day, hour, and minute) with the From and To fields.
+- Search in the message, the IP address, and every structured field.
 - Records are shown newest first, with pagination.
 - Click a record to see its fields (`request_id`, `path`, `location`, ...).
 - Reads both text (`key=value`) and JSON log formats, including quoted values.
 - Lines that cannot be parsed are still shown, with the level `unknown`.
+
+**The IP address column**
+
+The framework's own request lines (`GET /path 200`) do not carry an IP. The package adds it: a small middleware remembers each request's IP for two minutes, and a log handler adds it as `ip=...` to every record that request writes, including the line written when the request finishes. Records written before you installed the package, and records written outside a request (commands, jobs), show `-`.
+
+IP addresses are personal data. Turn the capture off with `LOG_VIEWER_CAPTURE_IP=false` if you must not keep them. Behind a proxy or load balancer, list it in the framework's trusted proxies, or every record shows the proxy's address.
+
+**The date and time range**
+
+- **From** and **To** use the browser's date-time picker, so you choose the year, month, day, hour, and minute.
+- They are read in the server's time zone. **To** includes the whole minute you pick: `10:09` keeps `10:09:59`.
+- Leave one empty to leave that end open. A record whose time cannot be read is hidden while a range is set.
 
 **Notes**
 
@@ -215,7 +229,7 @@ Run it from a scheduled task or a cron job.
 
 ### The page
 
-`/activity-log` lists records newest first, with filters for user ID, event, subject type, and log name. A record with details has a toggle that shows them.
+`/activity-log` is a table of records, newest first, with the time, user, **IP address**, event, description, and subject. It has filters for user ID, event, subject type, log name, and a **date and time range** (From and To, down to the minute, read in the server's time zone; **To** includes its whole minute). A record with details has a toggle that shows them. Times are shown in the server's time zone.
 
 ## audit
 
@@ -281,6 +295,7 @@ Every setting can also be changed in code through the function you pass to `New`
 | `LOG_VIEWER_PATH` | `/log-viewer` | URL of the log page. |
 | `LOG_VIEWER_DIR` | `storage/logs` | Folder with the `*.log` files. |
 | `LOG_VIEWER_PER_PAGE` | `50` | Records per page. |
+| `LOG_VIEWER_CAPTURE_IP` | `true` | Adds each request's IP address to its log lines. |
 | `ACTIVITY_LOG_ENABLED` | `true` | Turns the activity page on or off. Recording keeps working. |
 | `ACTIVITY_LOG_PATH` | `/activity-log` | URL of the activity page. |
 | `ACTIVITY_LOG_PER_PAGE` | `25` | Records per page. |
@@ -303,7 +318,7 @@ Settings available only in code:
 
 ## Security notes
 
-- **Logs and audit records can contain personal data.** Keep the pages closed to the public.
+- **Logs and audit records can contain personal data**, including IP addresses. Keep the pages closed to the public, and follow the privacy rules that apply to you.
 - Nothing in these packages can edit or delete records from the web. The pages are read-only.
 - Do not put secrets in `With(...)` or in log messages.
 - Use a long random `AUDIT_TOKEN`, and rotate it by changing the environment variable and restarting.
@@ -318,7 +333,9 @@ Settings available only in code:
 | The app will not start: token too short | `AUDIT_TOKEN` has fewer than 16 characters. |
 | The log page says "No log files found" | Add `daily` to `LOG_CHANNEL`, or check `LOG_VIEWER_DIR`. |
 | A record is missing from the activity log | Raw SQL and bulk writes skip model events, or the model is not registered with `Observe`. |
-| The IP column is empty | The activity was written in a job or command, where there is no request. |
+| The IP column of the activity log is empty | The activity was written in a job or command, where there is no request. |
+| The IP column of the log page shows `-` | The record is older than the install, was written outside a request, or `LOG_VIEWER_CAPTURE_IP` is `false`. |
+| Every IP is the same address | The app sits behind a proxy. Add it to the framework's trusted proxies. |
 | `Access denied` or SSL errors with MariaDB | Check `DATABASE_URL`. The `mysql` command-line client may need `--skip-ssl` on a local server. |
 
 ## Develop and test

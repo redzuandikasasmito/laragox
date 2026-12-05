@@ -13,7 +13,8 @@
   nav form{margin:0 0 0 auto;display:block}
   nav form button{background:none;border:0;color:#9ca3af;padding:14px;cursor:pointer;font:inherit}
   main{max-width:1200px;margin:20px auto;padding:0 16px}
-  form{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+  form{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:16px}
+  label{display:flex;gap:6px;align-items:center;color:#6b7280}
   select,input,button{padding:7px 10px;border:1px solid #cdd3da;border-radius:6px;font:inherit;background:#fff}
   button{background:#1c2024;color:#fff;border-color:#1c2024;cursor:pointer}
   table{width:100%;border-collapse:collapse;background:#fff;border-radius:8px;overflow:hidden}
@@ -44,7 +45,9 @@
       <option value="">All levels</option>
       {{range .Levels}}<option value="{{.}}" {{if eq . $.Level}}selected{{end}}>{{.}}</option>{{end}}
     </select>
-    <input name="q" value="{{.Query}}" placeholder="Search message or fields" size="32">
+    <input name="q" value="{{.Query}}" placeholder="Search message, IP or fields" size="28">
+    <label>From <input type="datetime-local" name="from" value="{{.From}}"></label>
+    <label>To <input type="datetime-local" name="to" value="{{.To}}"></label>
     <button>Filter</button>
   </form>
 
@@ -54,10 +57,11 @@
     <div class="empty">No records match.</div>
   {{else}}
     <table>
-      <tr><th>Time</th><th>Level</th><th>Message</th></tr>
+      <tr><th>Time</th><th>IP address</th><th>Level</th><th>Message</th></tr>
       {{range .Entries}}
       <tr>
         <td class="time">{{.Time}}</td>
+        <td class="time">{{if .IP}}{{.IP}}{{else}}-{{end}}</td>
         <td><span class="lv lv-{{.Level}}">{{.Level}}</span></td>
         <td>
           {{if .Fields}}

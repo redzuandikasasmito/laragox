@@ -13,12 +13,14 @@ package logviewer
 import (
 	"embed"
 	"io/fs"
+	"log/slog"
 	"net/url"
 	"path/filepath"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/redzuandikasasmito/laragox/audit"
 	laravel "go.laravel.com"
@@ -40,6 +42,10 @@ type Config struct {
 	Dir string
 	// PerPage is the number of records on a page. LOG_VIEWER_PER_PAGE sets it.
 	PerPage int
+	// CaptureIP adds each request's IP address to its log lines, so the page can
+	// show it. LOG_VIEWER_CAPTURE_IP sets it; on unless set. IP addresses are
+	// personal data: turn it off if you must not keep them.
+	CaptureIP bool
 	// Authorize decides who may open the page. Defaults to APP_ENV=local only.
 	Authorize func(r *web.Request) bool
 }
@@ -62,10 +68,11 @@ func New(configure ...func(cfg *Config)) *Viewer {
 func (v *Viewer) Register(app *laravel.Registrar) error {
 	env, appCfg := app.Env(), app.Config()
 	v.cfg = Config{
-		Enabled: env.Bool("LOG_VIEWER_ENABLED", true),
-		Path:    "/" + strings.Trim(env.String("LOG_VIEWER_PATH", "/log-viewer"), "/"),
-		Dir:     env.String("LOG_VIEWER_DIR", appCfg.App.StoragePath("logs")),
-		PerPage: env.Int("LOG_VIEWER_PER_PAGE", 50),
+		Enabled:   env.Bool("LOG_VIEWER_ENABLED", true),
+		Path:      "/" + strings.Trim(env.String("LOG_VIEWER_PATH", "/log-viewer"), "/"),
+		Dir:       env.String("LOG_VIEWER_DIR", appCfg.App.StoragePath("logs")),
+		PerPage:   env.Int("LOG_VIEWER_PER_PAGE", 50),
+		CaptureIP: env.Bool("LOG_VIEWER_CAPTURE_IP", true),
 	}
 	for _, change := range v.configure {
 		change(&v.cfg)
@@ -77,6 +84,12 @@ func (v *Viewer) Register(app *laravel.Registrar) error {
 	}
 	if !v.cfg.Enabled {
 		return nil
+	}
+
+	if v.cfg.CaptureIP {
+		ips := newIPTable()
+		app.Middleware(func(m *laravel.Middleware) { m.Global.Prepend(web.MiddlewareFunc(ips.remember)) })
+		app.LogHandler(func(next slog.Handler) slog.Handler { return ipHandler{next, ips} })
 	}
 
 	files, err := fs.Sub(views, "views")
@@ -96,6 +109,7 @@ type page struct {
 	Path                string
 	Files               []string
 	File, Level, Query  string
+	From, To            string
 	Levels              []string
 	Entries             []Entry
 	Total, Number, Last int
@@ -116,7 +130,7 @@ func (v *Viewer) Index(r *web.Request) *web.Response {
 
 	names := v.files()
 	q := r.URL.Query()
-	p := page{Nav: audit.NavFor(v.env, "logs"), Path: v.cfg.Path, Files: names, Levels: levels, Level: q.Get("level"), Query: strings.TrimSpace(q.Get("q"))}
+	p := page{Nav: audit.NavFor(v.env, "logs"), Path: v.cfg.Path, Files: names, Levels: levels, Level: q.Get("level"), From: q.Get("from"), To: q.Get("to"), Query: strings.TrimSpace(q.Get("q"))}
 
 	// Only names found in the directory are opened, so ?file= can't traverse paths.
 	p.File = q.Get("file")
@@ -130,7 +144,7 @@ func (v *Viewer) Index(r *web.Request) *web.Response {
 			return web.Fail(err)
 		}
 		slices.Reverse(all)
-		p.Entries = filter(all, p.Level, p.Query)
+		p.Entries = filter(all, p.Level, p.Query, parseRange(p.From, p.To))
 	}
 
 	p.Total = len(p.Entries)
@@ -150,7 +164,7 @@ func (v *Viewer) Index(r *web.Request) *web.Response {
 
 func (p page) url(n int) string {
 	return p.Path + "?" + url.Values{
-		"file": {p.File}, "level": {p.Level}, "q": {p.Query}, "page": {strconv.Itoa(n)},
+		"file": {p.File}, "level": {p.Level}, "q": {p.Query}, "from": {p.From}, "to": {p.To}, "page": {strconv.Itoa(n)},
 	}.Encode()
 }
 
@@ -165,7 +179,38 @@ func (v *Viewer) files() []string {
 	return names
 }
 
-func filter(entries []Entry, level, query string) []Entry {
+// timeRange is the optional window the From and To fields select. To is
+// exclusive; parseRange moves it to the end of the minute the visitor chose.
+type timeRange struct{ from, to time.Time }
+
+const minuteLayout = "2006-01-02T15:04" // what <input type="datetime-local"> sends
+
+// parseRange reads the From and To fields in the server's time zone. A field
+// that is empty or not a date leaves that end of the window open.
+func parseRange(from, to string) timeRange {
+	var r timeRange
+	if t, err := time.ParseInLocation(minuteLayout, from, time.Local); err == nil {
+		r.from = t
+	}
+	if t, err := time.ParseInLocation(minuteLayout, to, time.Local); err == nil {
+		r.to = t.Add(time.Minute)
+	}
+
+	return r
+}
+
+func (r timeRange) contains(t time.Time) bool {
+	if r.from.IsZero() && r.to.IsZero() {
+		return true
+	}
+	if t.IsZero() {
+		return false
+	}
+
+	return (r.from.IsZero() || !t.Before(r.from)) && (r.to.IsZero() || t.Before(r.to))
+}
+
+func filter(entries []Entry, level, query string, window timeRange) []Entry {
 	query = strings.ToLower(query)
 	out := entries[:0:0]
 	for _, e := range entries {
@@ -175,6 +220,9 @@ func filter(entries []Entry, level, query string) []Entry {
 		if query != "" && !e.matches(query) {
 			continue
 		}
+		if !window.contains(e.At) {
+			continue
+		}
 		out = append(out, e)
 	}
 
@@ -182,7 +230,7 @@ func filter(entries []Entry, level, query string) []Entry {
 }
 
 func (e Entry) matches(query string) bool {
-	if strings.Contains(strings.ToLower(e.Message), query) {
+	if strings.Contains(strings.ToLower(e.Message), query) || strings.Contains(e.IP, query) {
 		return true
 	}
 	for _, f := range e.Fields {

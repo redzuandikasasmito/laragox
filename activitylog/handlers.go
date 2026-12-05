@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/redzuandikasasmito/laragox/audit"
 	"go.laravel.com/model"
@@ -21,13 +22,14 @@ type page struct {
 	Path                            string
 	Rows                            []row
 	Causer, Event, LogName, Subject string
+	From, To                        string
 	Total, Number, Last             int
 	Prev, Next                      string
 }
 
 type row struct {
 	Activity
-	Event, Subject, Causer, Details string
+	Event, Subject, Causer, Details, Address string
 }
 
 // Index answers GET <path> with the activities, newest first.
@@ -48,6 +50,8 @@ func (l *Logger) Index(r *web.Request) *web.Response {
 		Event:   strings.TrimSpace(q.Get("event")),
 		LogName: strings.TrimSpace(q.Get("log")),
 		Subject: strings.TrimSpace(q.Get("subject")),
+		From:    q.Get("from"),
+		To:      q.Get("to"),
 	}
 
 	query := model.Query[Activity]()
@@ -55,6 +59,14 @@ func (l *Logger) Index(r *web.Request) *web.Response {
 		if v != "" {
 			query = query.WhereEq(col, v)
 		}
+	}
+
+	// Both ends are read in the server's time zone; To includes its whole minute.
+	if t, err := time.ParseInLocation(minuteLayout, p.From, time.Local); err == nil {
+		query = query.WhereGe("created_at", t)
+	}
+	if t, err := time.ParseInLocation(minuteLayout, p.To, time.Local); err == nil {
+		query = query.WhereLt("created_at", t.Add(time.Minute))
 	}
 
 	size := max(l.cfg.PerPage, 1)
@@ -103,7 +115,7 @@ func (l *Logger) causerNames(ctx context.Context, items []Activity) map[string]s
 }
 
 func newRow(a Activity, names map[string]string) row {
-	r := row{Activity: a, Event: deref(a.Event), Causer: deref(a.CauserID)}
+	r := row{Activity: a, Event: deref(a.Event), Causer: deref(a.CauserID), Address: deref(a.IP)}
 	if name := names[r.Causer]; name != "" {
 		r.Causer = name + " (#" + r.Causer + ")"
 	} else if r.Causer != "" {
@@ -136,9 +148,12 @@ func detail(key string, v any) string {
 
 func (p page) url(n int) string {
 	return p.Path + "?" + url.Values{
-		"causer": {p.Causer}, "event": {p.Event}, "log": {p.LogName}, "subject": {p.Subject}, "page": {strconv.Itoa(n)},
+		"causer": {p.Causer}, "event": {p.Event}, "log": {p.LogName}, "subject": {p.Subject}, "from": {p.From}, "to": {p.To}, "page": {strconv.Itoa(n)},
 	}.Encode()
 }
+
+// minuteLayout is what <input type="datetime-local"> sends.
+const minuteLayout = "2006-01-02T15:04"
 
 func deref(s *string) string {
 	if s == nil {

@@ -15,6 +15,8 @@ import (
 
 // Entry is one parsed log record.
 type Entry struct {
+	At      time.Time // zero when the record has no readable time
+	IP      string
 	Time    string
 	Level   string
 	Message string
@@ -54,6 +56,20 @@ func readEntries(path string) ([]Entry, error) {
 }
 
 func parseLine(line string) Entry {
+	e := parseRecord(line)
+	e.At, _ = time.Parse(time.RFC3339Nano, e.Time)
+	for i, f := range e.Fields {
+		if f.Key == "ip" {
+			e.IP = f.Value
+			e.Fields = append(e.Fields[:i:i], e.Fields[i+1:]...)
+			break
+		}
+	}
+
+	return e
+}
+
+func parseRecord(line string) Entry {
 	if strings.HasPrefix(line, "{") {
 		if e, ok := parseJSON(line); ok {
 			return e

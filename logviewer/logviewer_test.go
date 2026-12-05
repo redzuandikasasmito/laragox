@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	laravel "go.laravel.com"
 	"go.laravel.com/laraveltest"
@@ -57,4 +58,43 @@ func TestShowsTextAndJSONRecordsAndFilters(t *testing.T) {
 func TestFileParamCannotEscapeTheDirectory(t *testing.T) {
 	// An unknown name falls back to the newest file instead of being opened.
 	newApp(t, logDir(t), allow).Get("/log-viewer?file=../../etc/passwd").AssertOK().AssertSee("Order placed.")
+}
+
+func TestShowsTheIPAddressColumnAndSearchesIt(t *testing.T) {
+	dir := t.TempDir()
+	lines := `time=2026-12-01T10:00:00.000Z level=INFO msg="GET /a 200" status=200 ip=203.0.113.9
+time=2026-12-01T10:01:00.000Z level=INFO msg="GET /b 200" status=200 ip=198.51.100.4
+`
+	if err := os.WriteFile(filepath.Join(dir, "laravel-2026-12-01.log"), []byte(lines), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	client := newApp(t, dir, allow)
+
+	client.Get("/log-viewer").AssertOK().AssertSee("IP address").AssertSee("203.0.113.9").AssertSee("198.51.100.4")
+	client.Get("/log-viewer?q=203.0.113").AssertOK().AssertSee("GET /a 200").AssertDontSee("GET /b 200")
+}
+
+func TestFiltersByARangeDownToTheMinute(t *testing.T) {
+	local := time.Local
+	time.Local = time.UTC
+	t.Cleanup(func() { time.Local = local })
+
+	dir := t.TempDir()
+	lines := `time=2026-12-01T10:00:30.000Z level=INFO msg="early"
+time=2026-12-01T10:05:10.000Z level=INFO msg="middle"
+time=2026-12-01T10:09:59.000Z level=INFO msg="late"
+time=2026-12-02T08:00:00.000Z level=INFO msg="next day"
+`
+	if err := os.WriteFile(filepath.Join(dir, "laravel-2026-12-01.log"), []byte(lines), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	client := newApp(t, dir, allow)
+
+	// "To" includes its whole minute: 10:09 keeps 10:09:59.
+	client.Get("/log-viewer?from=2026-12-01T10:05&to=2026-12-01T10:09").AssertOK().
+		AssertSee("middle").AssertSee("late").AssertDontSee("early").AssertDontSee("next day")
+
+	client.Get("/log-viewer?from=2026-12-02T00:00").AssertOK().AssertSee("next day").AssertDontSee("middle")
+	client.Get("/log-viewer?to=2026-12-01T10:00").AssertOK().AssertSee("early").AssertDontSee("middle")
+	client.Get("/log-viewer?from=not-a-date").AssertOK().AssertSee("early") // a bad value leaves the end open
 }
