@@ -7,6 +7,8 @@ Community packages for [Laravel for Go](https://go.laravel.com).
 | `logviewer` | Web page for the `daily` log files: file picker, level filter, search, pagination. Reads text and JSON logs. |
 | `activitylog` | "Who did what to which record" in an `activities` table, with a browse page and `activitylog:clean`. |
 
+Tested with `go.laravel.com` v0.2.0. The framework is pre-1.0, so its APIs may change between releases.
+
 ## Install
 
 ```shell
