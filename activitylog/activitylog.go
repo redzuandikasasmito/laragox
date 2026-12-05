@@ -16,8 +16,9 @@
 //
 // The causer is the signed-in user (auth.ID), and the request ID and IP are
 // filled in when the context is a request. Browse the records at /activity-log.
-// By default only APP_ENV=local may open the page; set Config.Authorize to
-// open it to your own admins.
+// By default only APP_ENV=local may open the page. On a live server, install
+// the audit package and set AUDIT_TOKEN to sign in with a token, or set
+// Config.Authorize to use your own admins.
 package activitylog
 
 import (
@@ -27,6 +28,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/redzuandikasasmito/laragox/audit"
 	laravel "go.laravel.com"
 	"go.laravel.com/auth"
 	"go.laravel.com/config"
@@ -78,8 +80,10 @@ func (Activity) TableName() string { return "activities" }
 
 // Logger is the package. Install it with laravel.Options.Packages.
 type Logger struct {
-	configure []func(cfg *Config)
-	cfg       Config
+	configure   []func(cfg *Config)
+	cfg         Config
+	env         *config.Env
+	defaultAuth bool
 }
 
 // New returns the package. Each configure function changes the settings read
@@ -99,9 +103,10 @@ func (l *Logger) Register(app *laravel.Registrar) error {
 	for _, change := range l.configure {
 		change(&l.cfg)
 	}
-	if l.cfg.Authorize == nil {
+	l.env = env
+	if l.defaultAuth = l.cfg.Authorize == nil; l.defaultAuth {
 		local := appCfg.App.Env == config.Local
-		l.cfg.Authorize = func(*web.Request) bool { return local }
+		l.cfg.Authorize = func(r *web.Request) bool { return local || audit.Allowed(r) }
 	}
 
 	app.Migrations(migrations.All...)

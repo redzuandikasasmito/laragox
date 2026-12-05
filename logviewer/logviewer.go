@@ -5,8 +5,9 @@
 //
 //	Packages: []laravel.Package{logviewer.New()},
 //
-// then open /log-viewer. By default only APP_ENV=local may see it; set
-// Config.Authorize to open it to your own admins.
+// then open /log-viewer. By default only APP_ENV=local may see it. On a live
+// server, install the audit package and set AUDIT_TOKEN to sign in with a
+// token, or set Config.Authorize to use your own admins.
 package logviewer
 
 import (
@@ -19,6 +20,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/redzuandikasasmito/laragox/audit"
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
 	"go.laravel.com/routing"
@@ -44,8 +46,10 @@ type Config struct {
 
 // Viewer is the package. Install it with laravel.Options.Packages.
 type Viewer struct {
-	configure []func(cfg *Config)
-	cfg       Config
+	configure   []func(cfg *Config)
+	cfg         Config
+	env         *config.Env
+	defaultAuth bool
 }
 
 // New returns the package. Each configure function changes the settings read
@@ -66,9 +70,10 @@ func (v *Viewer) Register(app *laravel.Registrar) error {
 	for _, change := range v.configure {
 		change(&v.cfg)
 	}
-	if v.cfg.Authorize == nil {
+	v.env = env
+	if v.defaultAuth = v.cfg.Authorize == nil; v.defaultAuth {
 		local := appCfg.App.Env == config.Local
-		v.cfg.Authorize = func(*web.Request) bool { return local }
+		v.cfg.Authorize = func(r *web.Request) bool { return local || audit.Allowed(r) }
 	}
 	if !v.cfg.Enabled {
 		return nil
@@ -87,6 +92,7 @@ func (v *Viewer) Register(app *laravel.Registrar) error {
 }
 
 type page struct {
+	Nav                 audit.Nav
 	Path                string
 	Files               []string
 	File, Level, Query  string
@@ -101,12 +107,16 @@ var levels = []string{"error", "warning", "info", "debug"}
 // Index answers GET <path> with the records of one log file, newest first.
 func (v *Viewer) Index(r *web.Request) *web.Response {
 	if !v.cfg.Authorize(r) {
+		if v.defaultAuth && audit.Enabled(v.env) {
+			return audit.LoginRedirect(v.env, r)
+		}
+
 		return web.Abort(403)
 	}
 
 	names := v.files()
 	q := r.URL.Query()
-	p := page{Path: v.cfg.Path, Files: names, Levels: levels, Level: q.Get("level"), Query: strings.TrimSpace(q.Get("q"))}
+	p := page{Nav: audit.NavFor(v.env, "logs"), Path: v.cfg.Path, Files: names, Levels: levels, Level: q.Get("level"), Query: strings.TrimSpace(q.Get("q"))}
 
 	// Only names found in the directory are opened, so ?file= can't traverse paths.
 	p.File = q.Get("file")

@@ -10,12 +10,14 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/redzuandikasasmito/laragox/audit"
 	"go.laravel.com/model"
 	"go.laravel.com/pagination"
 	"go.laravel.com/web"
 )
 
 type page struct {
+	Nav                             audit.Nav
 	Path                            string
 	Rows                            []row
 	Causer, Event, LogName, Subject string
@@ -31,11 +33,16 @@ type row struct {
 // Index answers GET <path> with the activities, newest first.
 func (l *Logger) Index(r *web.Request) *web.Response {
 	if !l.cfg.Authorize(r) {
+		if l.defaultAuth && audit.Enabled(l.env) {
+			return audit.LoginRedirect(l.env, r)
+		}
+
 		return web.Abort(403)
 	}
 
 	q := r.URL.Query()
 	p := page{
+		Nav:     audit.NavFor(l.env, "activity"),
 		Path:    l.cfg.Path,
 		Causer:  strings.TrimSpace(q.Get("causer")),
 		Event:   strings.TrimSpace(q.Get("event")),

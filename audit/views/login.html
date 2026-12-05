@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Audit sign-in</title>
+<style>
+  body{font:14px/1.5 system-ui,sans-serif;margin:0;background:#f6f7f9;color:#1c2024;display:grid;place-items:center;min-height:100vh}
+  form{background:#fff;padding:28px;border-radius:10px;width:min(360px,90vw);box-shadow:0 1px 3px #0002}
+  h1{font-size:18px;margin:0 0 4px}p{margin:0 0 16px;color:#6b7280}
+  input,button{width:100%;box-sizing:border-box;padding:9px 11px;border:1px solid #cdd3da;border-radius:6px;font:inherit}
+  button{margin-top:12px;background:#1c2024;color:#fff;border-color:#1c2024;cursor:pointer}
+  .err{margin-bottom:12px;padding:8px 10px;border-radius:6px;background:#fee2e2;color:#991b1b}
+</style>
+</head>
+<body>
+<form method="post" action="">
+  <h1>Audit viewer</h1>
+  <p>Enter the access token to view logs and activity.</p>
+  {{if .Error}}<div class="err">{{.Error}}</div>{{end}}
+  {{csrfField}}
+  <input type="hidden" name="next" value="{{.Next}}">
+  <input type="password" name="token" placeholder="Access token" autocomplete="current-password" autofocus required>
+  <button>Sign in</button>
+</form>
+</body>
+</html>

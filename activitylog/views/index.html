@@ -6,7 +6,12 @@
 <title>Activity Log</title>
 <style>
   body{font:14px/1.5 system-ui,sans-serif;margin:0;background:#f6f7f9;color:#1c2024}
-  header{background:#1c2024;color:#fff;padding:14px 24px;font-weight:600}
+  header{background:#1c2024;padding:0 24px}
+  nav{display:flex;gap:4px;align-items:center;max-width:1200px;margin:auto}
+  nav a{color:#9ca3af;text-decoration:none;padding:14px 14px;font-weight:600}
+  nav a.on{color:#fff;box-shadow:inset 0 -2px #fff}
+  nav form{margin:0 0 0 auto;display:block}
+  nav form button{background:none;border:0;color:#9ca3af;padding:14px;cursor:pointer;font:inherit}
   main{max-width:1200px;margin:20px auto;padding:0 16px}
   form{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
   input,button{padding:7px 10px;border:1px solid #cdd3da;border-radius:6px;font:inherit;background:#fff}
@@ -23,7 +28,13 @@
 </style>
 </head>
 <body>
-<header>Activity Log</header>
+<header>
+  <nav>
+    <a href="{{.Nav.Activity}}" {{if eq .Nav.Active "activity"}}class="on"{{end}}>Activity</a>
+    <a href="{{.Nav.Logs}}" {{if eq .Nav.Active "logs"}}class="on"{{end}}>Logs</a>
+    {{if .Nav.SignOut}}<form method="post" action="{{.Nav.Logout}}">{{csrfField}}<button>Sign out</button></form>{{end}}
+  </nav>
+</header>
 <main>
   <form method="get" action="{{.Path}}">
     <input name="causer" value="{{.Causer}}" placeholder="User ID">
