@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Log Viewer</title>
+<style>
+  body{font:14px/1.5 system-ui,sans-serif;margin:0;background:#f6f7f9;color:#1c2024}
+  header{background:#1c2024;color:#fff;padding:14px 24px;font-weight:600}
+  main{max-width:1200px;margin:20px auto;padding:0 16px}
+  form{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+  select,input,button{padding:7px 10px;border:1px solid #cdd3da;border-radius:6px;font:inherit;background:#fff}
+  button{background:#1c2024;color:#fff;border-color:#1c2024;cursor:pointer}
+  table{width:100%;border-collapse:collapse;background:#fff;border-radius:8px;overflow:hidden}
+  td,th{padding:8px 12px;border-bottom:1px solid #eceff2;text-align:left;vertical-align:top}
+  th{background:#eceff2;font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+  .lv{display:inline-block;padding:1px 8px;border-radius:99px;font-size:12px;font-weight:600;background:#e5e7eb}
+  .lv-error{background:#fee2e2;color:#991b1b}.lv-warning{background:#fef3c7;color:#92400e}
+  .lv-info{background:#dbeafe;color:#1e40af}.lv-debug{background:#e5e7eb;color:#374151}
+  .time{white-space:nowrap;color:#6b7280}
+  pre{margin:6px 0 0;padding:8px;background:#f6f7f9;border-radius:6px;white-space:pre-wrap;word-break:break-all;font-size:12px}
+  summary{cursor:pointer}
+  .pager{display:flex;gap:12px;align-items:center;margin-top:16px}
+  .empty{padding:32px;text-align:center;color:#6b7280;background:#fff;border-radius:8px}
+</style>
+</head>
+<body>
+<header>Log Viewer</header>
+<main>
+  <form method="get" action="{{.Path}}">
+    <select name="file">{{range .Files}}<option {{if eq . $.File}}selected{{end}}>{{.}}</option>{{end}}</select>
+    <select name="level">
+      <option value="">All levels</option>
+      {{range .Levels}}<option value="{{.}}" {{if eq . $.Level}}selected{{end}}>{{.}}</option>{{end}}
+    </select>
+    <input name="q" value="{{.Query}}" placeholder="Search message or fields" size="32">
+    <button>Filter</button>
+  </form>
+
+  {{if not .Files}}
+    <div class="empty">No log files found. Add <code>daily</code> to <code>LOG_CHANNEL</code> in <code>.env</code>.</div>
+  {{else if not .Entries}}
+    <div class="empty">No records match.</div>
+  {{else}}
+    <table>
+      <tr><th>Time</th><th>Level</th><th>Message</th></tr>
+      {{range .Entries}}
+      <tr>
+        <td class="time">{{.Time}}</td>
+        <td><span class="lv lv-{{.Level}}">{{.Level}}</span></td>
+        <td>
+          {{if .Fields}}
+            <details><summary>{{.Message}}</summary>
+              <pre>{{range .Fields}}{{.Key}} = {{.Value}}
+{{end}}</pre>
+            </details>
+          {{else}}{{.Message}}{{end}}
+        </td>
+      </tr>
+      {{end}}
+    </table>
+    <div class="pager">
+      {{if .Prev}}<a href="{{.Prev}}">&larr; Newer</a>{{end}}
+      <span>Page {{.Number}} of {{.Last}} &middot; {{.Total}} records</span>
+      {{if .Next}}<a href="{{.Next}}">Older &rarr;</a>{{end}}
+    </div>
+  {{end}}
+</main>
+</body>
+</html>

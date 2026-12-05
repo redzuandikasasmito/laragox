@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Activity Log</title>
+<style>
+  body{font:14px/1.5 system-ui,sans-serif;margin:0;background:#f6f7f9;color:#1c2024}
+  header{background:#1c2024;color:#fff;padding:14px 24px;font-weight:600}
+  main{max-width:1200px;margin:20px auto;padding:0 16px}
+  form{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+  input,button{padding:7px 10px;border:1px solid #cdd3da;border-radius:6px;font:inherit;background:#fff}
+  button{background:#1c2024;color:#fff;border-color:#1c2024;cursor:pointer}
+  table{width:100%;border-collapse:collapse;background:#fff;border-radius:8px;overflow:hidden}
+  td,th{padding:8px 12px;border-bottom:1px solid #eceff2;text-align:left;vertical-align:top}
+  th{background:#eceff2;font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+  .tag{display:inline-block;padding:1px 8px;border-radius:99px;font-size:12px;font-weight:600;background:#dbeafe;color:#1e40af}
+  .muted{color:#6b7280}.nowrap{white-space:nowrap}
+  pre{margin:6px 0 0;padding:8px;background:#f6f7f9;border-radius:6px;white-space:pre-wrap;word-break:break-all;font-size:12px}
+  summary{cursor:pointer}
+  .pager{display:flex;gap:12px;align-items:center;margin-top:16px}
+  .empty{padding:32px;text-align:center;color:#6b7280;background:#fff;border-radius:8px}
+</style>
+</head>
+<body>
+<header>Activity Log</header>
+<main>
+  <form method="get" action="{{.Path}}">
+    <input name="causer" value="{{.Causer}}" placeholder="User ID">
+    <input name="event" value="{{.Event}}" placeholder="Event (created…)">
+    <input name="subject" value="{{.Subject}}" placeholder="Subject type">
+    <input name="log" value="{{.LogName}}" placeholder="Log name">
+    <button>Filter</button>
+  </form>
+
+  {{if not .Rows}}
+    <div class="empty">No activity recorded.</div>
+  {{else}}
+    <table>
+      <tr><th>When</th><th>User</th><th>Event</th><th>Description</th><th>Subject</th></tr>
+      {{range .Rows}}
+      <tr>
+        <td class="nowrap muted">{{.CreatedAt.Format "2006-01-02 15:04:05"}}</td>
+        <td>{{if .Causer}}#{{.Causer}}{{else}}<span class="muted">system</span>{{end}}</td>
+        <td>{{if .Event}}<span class="tag">{{.Event}}</span>{{end}}</td>
+        <td>
+          {{if .Details}}<details><summary>{{.Description}}</summary><pre>{{.Details}}</pre></details>
+          {{else}}{{.Description}}{{end}}
+        </td>
+        <td>{{.Subject}}</td>
+      </tr>
+      {{end}}
+    </table>
+    <div class="pager">
+      {{if .Prev}}<a href="{{.Prev}}">&larr; Newer</a>{{end}}
+      <span>Page {{.Number}} of {{.Last}} &middot; {{.Total}} records</span>
+      {{if .Next}}<a href="{{.Next}}">Older &rarr;</a>{{end}}
+    </div>
+  {{end}}
+</main>
+</body>
+</html>
